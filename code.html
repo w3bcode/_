@@ -1,0 +1,1010 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Autonomous Local AI HTML5 Single-File Builder</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --panel: #161b22;
+    --border: #30363d;
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --accent: #2f81f7;
+    --ok: #3fb950;
+    --warn: #d29922;
+    --err: #f85149;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    height: 100vh;
+    height: -webkit-fill-available;
+    height: 100dvh;
+    overflow: hidden;
+    overscroll-behavior: contain;
+  }
+  .shell {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+  }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+  }
+  header h1 {
+    font-size: 15px;
+    margin: 0 auto 0 0;
+    letter-spacing: 0.2px;
+  }
+  .pill {
+    font-size: 12px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--muted);
+  }
+  .pill.ok { color: var(--ok); border-color: var(--ok); }
+  .pill.err { color: var(--err); border-color: var(--err); }
+  input, textarea, select, button {
+    font-family: inherit;
+    font-size: max(16px, 0.95rem);
+    color: var(--text);
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 10px;
+  }
+  button {
+    cursor: pointer;
+    background: #21262d;
+  }
+  button.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+    font-weight: 600;
+  }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  .tabs {
+    display: flex;
+    gap: 4px;
+    padding: 6px 12px 0;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    overflow-x: auto;
+  }
+  .tab {
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+    border-bottom: none;
+    padding: 6px 12px;
+    font-size: 14px;
+    color: var(--muted);
+  }
+  .tab.active {
+    background: var(--bg);
+    color: var(--text);
+    border-color: var(--border);
+  }
+  main {
+    flex: 1;
+    display: grid;
+    grid-template-columns: minmax(300px, 44%) 1fr;
+    min-height: 0;
+  }
+  @media (max-width: 900px) {
+    main { grid-template-columns: 1fr; grid-template-rows: 52% 48%; }
+  }
+  .pane {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    border-right: 1px solid var(--border);
+    overflow: hidden;
+  }
+  .pane-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .col { display: flex; flex-direction: column; gap: 4px; }
+  .grow { flex: 1; min-width: 140px; }
+  label { font-size: 12px; color: var(--muted); }
+  textarea {
+    font-family: var(--mono);
+    font-size: max(16px, 0.85rem);
+    resize: vertical;
+    min-height: 96px;
+  }
+  pre.log {
+    margin: 0;
+    padding: 10px;
+    background: #090c10;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-family: var(--mono);
+    font-size: 12px;
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 220px;
+    overflow-y: auto;
+  }
+  .preview-wrap {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    height: 100%;
+  }
+  .preview-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 12px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    align-items: center;
+  }
+  iframe#previewFrame {
+    flex: 1;
+    width: 100%;
+    border: none;
+    background: #fff;
+  }
+  .hidden { display: none !important; }
+  .file-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 8px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-size: 13px;
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <header>
+    <h1>Local AI Single-File HTML5 Builder</h1>
+    <span id="healthPill" class="pill">Checking Host...</span>
+    <span id="storagePill" class="pill">Storage: Probing...</span>
+    <span id="secPill" class="pill">Context: ...</span>
+    <input id="hostUrl" class="grow" type="url" value="http://127.0.0.1:8080" aria-label="Host URL">
+    <input id="hostToken" class="grow" type="password" placeholder="Paste X-AI-Token" aria-label="Host Token">
+    <button id="connectBtn" class="primary">Connect</button>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab active" data-tab="builder">Autonomous Builder</button>
+    <button class="tab" data-tab="crud">CRUD &amp; OPFS</button>
+    <button class="tab" data-tab="soap">SOAP 1.1 / 1.2</button>
+    <button class="tab" data-tab="url">URL Context</button>
+    <button class="tab" data-tab="source">Raw HTML5 Source</button>
+  </nav>
+
+  <main>
+    <section class="pane">
+      <div id="tab-builder" class="pane-body">
+        <div class="row">
+          <div class="col grow">
+            <label for="buildMode">Execution Engine</label>
+            <select id="buildMode">
+              <option value="direct">Direct Streaming (llama-server / completion / PTY)</option>
+              <option value="orchestrated">ai.sh 2PI/POV Orchestrator</option>
+            </select>
+          </div>
+          <div class="col">
+            <label for="povViews">POV Views (Orchestrated)</label>
+            <select id="povViews">
+              <option value="1" selected>1 (Single-Pass)</option>
+              <option value="4">4 (Compact Synthesis)</option>
+              <option value="8">8 (16K+ Ctx Only)</option>
+            </select>
+          </div>
+          <div class="col">
+            <label for="ctxSize">Context</label>
+            <input id="ctxSize" type="number" value="8192" min="2048" max="32768" step="1024" style="width:110px">
+          </div>
+          <div class="col">
+            <label for="maxPredict">Max Tokens</label>
+            <input id="maxPredict" type="number" value="3072" min="256" max="8192" step="256" style="width:110px">
+          </div>
+          <div class="col">
+            <label for="repairMax">Auto-Repairs</label>
+            <input id="repairMax" type="number" value="2" min="0" max="5" style="width:85px">
+          </div>
+        </div>
+
+        <div class="col">
+          <label for="promptInput">Application Specification (Autonomous Builder Loop)</label>
+          <textarea id="promptInput" rows="6" placeholder="Describe the single-file HTML5 app to build autonomously (e.g., offline expense ledger with IndexedDB persistence, SVG charts, and CSV export)..."></textarea>
+        </div>
+
+        <div class="row">
+          <button id="buildBtn" class="primary">Build &amp; Verify Autonomously</button>
+          <button id="abortBtn" disabled>Abort</button>
+          <label style="display:flex;align-items:center;gap:4px;">
+            <input id="includeUrlCtx" type="checkbox"> Inject fetched URL context
+          </label>
+        </div>
+
+        <div class="col">
+          <label>Autonomous Loop Telemetry &amp; Validation Log</label>
+          <pre id="telemetryLog" class="log">Ready.</pre>
+        </div>
+      </div>
+
+      <div id="tab-crud" class="pane-body hidden">
+        <div class="row">
+          <input id="crudFilename" class="grow" type="text" value="builds/app.html" placeholder="Relative path inside FILE_ROOT & OPFS">
+          <button id="crudLoadBtn">Read</button>
+          <button id="crudCreateBtn">Create</button>
+          <button id="crudSaveBtn" class="primary">Write</button>
+          <button id="crudDeleteBtn">Delete</button>
+        </div>
+        <div class="row">
+          <button id="refreshCrudBtn">Refresh Lists</button>
+          <button id="dbSummaryBtn">Host DB Summary</button>
+        </div>
+        <label>Host Sandboxed Files ($FILE_ROOT)</label>
+        <div id="hostFileList" class="col"></div>
+        <label>Browser Local Workspace (OPFS / IndexedDB Fallback)</label>
+        <div id="localFileList" class="col"></div>
+      </div>
+
+      <div id="tab-soap" class="pane-body hidden">
+        <div class="row">
+          <select id="soapVersion">
+            <option value="1.2">SOAP 1.2 (application/soap+xml)</option>
+            <option value="1.1">SOAP 1.1 (text/xml + SOAPAction)</option>
+          </select>
+          <select id="soapTemplate">
+            <option value="GetStatus">GetStatus</option>
+            <option value="CrudFile">CrudFile (List)</option>
+            <option value="FetchUrl">FetchUrl</option>
+            <option value="GenerateSingleFile">GenerateSingleFile</option>
+          </select>
+          <button id="soapSendBtn" class="primary">Send SOAP Envelope</button>
+          <button id="soapWsdlBtn">Fetch WSDL</button>
+        </div>
+        <label for="soapReqXml">SOAP XML Request Envelope</label>
+        <textarea id="soapReqXml" rows="8"></textarea>
+        <label for="soapRespXml">SOAP XML Response / Fault</label>
+        <textarea id="soapRespXml" rows="8" readonly></textarea>
+      </div>
+
+      <div id="tab-url" class="pane-body hidden">
+        <div class="row">
+          <input id="fetchUrlInput" class="grow" type="url" placeholder="https://example.org/spec.html">
+          <button id="fetchUrlBtn" class="primary">Safe Fetch via Host</button>
+        </div>
+        <div id="urlMeta" class="pill">No URL fetched yet.</div>
+        <label for="urlBody">Fetched Content (SSRF-Filtered)</label>
+        <textarea id="urlBody" rows="10" readonly></textarea>
+      </div>
+
+      <div id="tab-source" class="pane-body hidden">
+        <div class="row">
+          <button id="applySourceBtn" class="primary">Run Probe &amp; Render Source</button>
+          <button id="copySourceBtn">Copy HTML5</button>
+        </div>
+        <textarea id="rawSource" style="flex:1;min-height:360px;" spellcheck="false"></textarea>
+      </div>
+    </section>
+
+    <section class="preview-wrap">
+      <div class="preview-bar">
+        <strong style="font-size:13px;">Sandboxed Preview</strong>
+        <span id="artifactHash" class="pill">SHA-256: none</span>
+        <button id="exportBlobBtn">Export File</button>
+        <button id="exportDataBtn">Data-URI Fallback</button>
+        <button id="shareUrlBtn">Share #URL</button>
+      </div>
+      <iframe id="previewFrame"
+              title="Generated HTML5 Single-File Sandbox"
+              sandbox="allow-scripts allow-modals allow-downloads"></iframe>
+    </section>
+  </main>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var $ = function (id) { return document.getElementById(id); };
+  var currentAbort = null;
+  var activeHtml = "<!DOCTYPE html><html><body style='font-family:sans-serif;padding:24px'><h2>Autonomous Builder Ready</h2><p>Enter a prompt on the left to stream, validate, repair, and save a single-file HTML5 app.</p></body></html>";
+
+  var hostUrlEl = $("hostUrl");
+  var hostTokEl = $("hostToken");
+  if (window.location.protocol.indexOf("http") === 0) {
+    hostUrlEl.value = window.location.origin;
+  }
+  hostTokEl.value = localStorage.getItem("ai_builder_token") || "";
+  $("secPill").textContent = window.isSecureContext ? "SecureContext: Yes" : "SecureContext: No";
+  $("secPill").className = "pill " + (window.isSecureContext ? "ok" : "err");
+
+  function getBaseUrl() { return hostUrlEl.value.replace(/\/+$/, ""); }
+  function authHeaders(extra) {
+    return Object.assign({ "X-AI-Token": hostTokEl.value.trim() }, extra || {});
+  }
+  function logLine(msg) {
+    var el = $("telemetryLog");
+    el.textContent += "\n[" + new Date().toISOString().slice(11, 19) + "] " + msg;
+    el.scrollTop = el.scrollHeight;
+  }
+
+  function switchTab(target) {
+    document.querySelectorAll(".tab").forEach(function (t) {
+      t.classList.toggle("active", t.getAttribute("data-tab") === target);
+    });
+    ["builder", "crud", "soap", "url", "source"].forEach(function (id) {
+      $("tab-" + id).classList.toggle("hidden", id !== target);
+    });
+  }
+
+  async function computeSha256(text) {
+    if (window.crypto && window.crypto.subtle && window.isSecureContext) {
+      var bytes = new TextEncoder().encode(text);
+      var digest = await window.crypto.subtle.digest("SHA-256", bytes);
+      return Array.from(new Uint8Array(digest)).map(function (b) {
+        return b.toString(16).padStart(2, "0");
+      }).join("");
+    }
+    try {
+      var r = await fetch(getBaseUrl() + "/api/hash", {
+        method: "POST",
+        headers: authHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ text: text })
+      });
+      if (r.ok) {
+        var j = await r.json();
+        return j.sha256;
+      }
+    } catch (e) {}
+    return "unverified-nonsecure";
+  }
+
+  var LocalStore = {
+    mode: "detecting",
+    opfsRoot: null,
+    idb: null,
+    init: async function () {
+      if (navigator.storage && navigator.storage.getDirectory && window.isSecureContext) {
+        try {
+          this.opfsRoot = await navigator.storage.getDirectory();
+          this.mode = "OPFS";
+          return "OPFS";
+        } catch (e) {}
+      }
+      try {
+        this.idb = await new Promise(function (resolve, reject) {
+          var req = indexedDB.open("ai_singlefile_builder_db", 1);
+          req.onupgradeneeded = function () {
+            req.result.createObjectStore("files", { keyPath: "path" });
+          };
+          req.onsuccess = function () { resolve(req.result); };
+          req.onerror = function () { reject(req.error); };
+        });
+        this.mode = "IndexedDB";
+        return "IndexedDB";
+      } catch (e) {
+        this.mode = "Memory";
+        return "Memory";
+      }
+    },
+    write: async function (path, content) {
+      var clean = path.replace(/^\/+/, "").replace(/[^a-zA-Z0-9._\-\/]/g, "_");
+      if (this.mode === "OPFS" && this.opfsRoot) {
+        var parts = clean.split("/");
+        var fname = parts.pop();
+        var dir = this.opfsRoot;
+        for (var i = 0; i < parts.length; i++) {
+          dir = await dir.getDirectoryHandle(parts[i], { create: true });
+        }
+        var fh = await dir.getFileHandle(fname, { create: true });
+        var w = await fh.createWritable();
+        await w.write(content);
+        await w.close();
+        return;
+      }
+      if (this.mode === "IndexedDB" && this.idb) {
+        var db = this.idb;
+        await new Promise(function (resolve, reject) {
+          var tx = db.transaction("files", "readwrite");
+          tx.objectStore("files").put({ path: clean, content: content, updated: new Date().toISOString() });
+          tx.oncomplete = resolve;
+          tx.onerror = function () { reject(tx.error); };
+        });
+      }
+    },
+    read: async function (path) {
+      var clean = path.replace(/^\/+/, "");
+      if (this.mode === "OPFS" && this.opfsRoot) {
+        var parts = clean.split("/");
+        var fname = parts.pop();
+        var dir = this.opfsRoot;
+        for (var i = 0; i < parts.length; i++) {
+          dir = await dir.getDirectoryHandle(parts[i]);
+        }
+        var fh = await dir.getFileHandle(fname);
+        var file = await fh.getFile();
+        return await file.text();
+      }
+      if (this.mode === "IndexedDB" && this.idb) {
+        var db = this.idb;
+        return await new Promise(function (resolve, reject) {
+          var tx = db.transaction("files", "readonly");
+          var req = tx.objectStore("files").get(clean);
+          req.onsuccess = function () { resolve(req.result ? req.result.content : ""); };
+          req.onerror = function () { reject(req.error); };
+        });
+      }
+      return "";
+    },
+    list: async function () {
+      if (this.mode === "OPFS" && this.opfsRoot) {
+        var out = [];
+        async function walk(dir, prefix) {
+          for await (var entry of dir.values()) {
+            var p = prefix ? prefix + "/" + entry.name : entry.name;
+            if (entry.kind === "file") out.push(p);
+            else if (entry.kind === "directory") await walk(entry, p);
+          }
+        }
+        await walk(this.opfsRoot, "");
+        return out.sort();
+      }
+      if (this.mode === "IndexedDB" && this.idb) {
+        var db = this.idb;
+        return await new Promise(function (resolve) {
+          var tx = db.transaction("files", "readonly");
+          var req = tx.objectStore("files").getAllKeys();
+          req.onsuccess = function () { resolve(req.result || []); };
+          req.onerror = function () { resolve([]); };
+        });
+      }
+      return [];
+    },
+    del: async function (path) {
+      var clean = path.replace(/^\/+/, "");
+      if (this.mode === "OPFS" && this.opfsRoot) {
+        var parts = clean.split("/");
+        var fname = parts.pop();
+        var dir = this.opfsRoot;
+        for (var i = 0; i < parts.length; i++) {
+          dir = await dir.getDirectoryHandle(parts[i]);
+        }
+        await dir.removeEntry(fname);
+        return;
+      }
+      if (this.mode === "IndexedDB" && this.idb) {
+        var db = this.idb;
+        await new Promise(function (resolve) {
+          var tx = db.transaction("files", "readwrite");
+          tx.objectStore("files").delete(clean);
+          tx.oncomplete = resolve;
+        });
+      }
+    }
+  };
+
+  function extractHtml5(raw) {
+    var m = raw.match(/```html\s*([\s\S]*?)```/i) || raw.match(/```\s*(<!DOCTYPE[\s\S]*?)```/i);
+    if (m) return m[1].trim();
+    var idx = raw.search(/<!DOCTYPE\s+html/i);
+    if (idx < 0) idx = raw.search(/<html[\s>]/i);
+    if (idx >= 0) {
+      var endIdx = raw.toLowerCase().lastIndexOf("</html>");
+      return endIdx > idx ? raw.slice(idx, endIdx + 7).trim() : raw.slice(idx).trim();
+    }
+    return raw.trim();
+  }
+
+  function staticValidateHtml5(html) {
+    var errs = [];
+    if (!/<!DOCTYPE\s+html\s*>/i.test(html)) errs.push("Missing <!DOCTYPE html> declaration.");
+    if (!/<html[\s>]/i.test(html) || !/<\/html>/i.test(html)) errs.push("Truncated document: missing <html> or </html>.");
+    if (!/<\/body>/i.test(html)) errs.push("Truncated document: missing </body>.");
+    if (/<(script|link)[^>]+(src|href)=["']https?:\/\//i.test(html)) {
+      errs.push("Contains external HTTP/HTTPS <script> or <link> dependency; must be 100% offline single-file.");
+    }
+    var doc = new DOMParser().parseFromString(html, "text/html");
+    if (doc.querySelectorAll("parsererror").length > 0) {
+      errs.push("HTML parser error detected.");
+    }
+    var scripts = doc.querySelectorAll("script");
+    for (var i = 0; i < scripts.length; i++) {
+      var st = (scripts[i].getAttribute("type") || "").toLowerCase();
+      if (st && st !== "text/javascript" && st !== "application/javascript") continue;
+      if (scripts[i].getAttribute("type") === "module") {
+        errs.push("Avoid <script type='module'> in single-file artifacts so file:// remains functional.");
+      }
+      try {
+        new Function(scripts[i].textContent || "");
+      } catch (e) {
+        errs.push("Inline JS syntax error in <script #" + (i + 1) + ">: " + e.message);
+      }
+    }
+    return errs;
+  }
+
+  function runSandboxProbe(html) {
+    return new Promise(function (resolve) {
+      var frame = $("previewFrame");
+      var runtimeErrors = [];
+      var settled = false;
+      var probeScript =
+        "<script>(function(){var E=[];" +
+        "window.addEventListener('error',function(e){E.push(e.message||'RuntimeError');});" +
+        "window.addEventListener('unhandledrejection',function(e){E.push(String(e.reason||'UnhandledRejection'));});" +
+        "setTimeout(function(){window.parent.postMessage({type:'wb_probe',errors:E},'*');},350);" +
+        "})();<\/script>";
+      var instrumented = /<head[^>]*>/i.test(html)
+        ? html.replace(/<head([^>]*)>/i, "<head$1>" + probeScript)
+        : probeScript + html;
+
+      function onMsg(ev) {
+        if (ev.source !== frame.contentWindow) return;
+        if (!ev.data || ev.data.type !== "wb_probe") return;
+        cleanup();
+        resolve(ev.data.errors || []);
+      }
+      function cleanup() {
+        if (settled) return;
+        settled = true;
+        window.removeEventListener("message", onMsg);
+      }
+      window.addEventListener("message", onMsg);
+      frame.srcdoc = instrumented;
+      setTimeout(function () {
+        if (!settled) {
+          cleanup();
+          resolve(runtimeErrors);
+        }
+      }, 1500);
+    });
+  }
+
+  async function commitArtifact(html, sourceTag, renderClean) {
+    activeHtml = html;
+    $("rawSource").value = html;
+    if (renderClean) $("previewFrame").srcdoc = html;
+    var h = await computeSha256(html);
+    $("artifactHash").textContent = "SHA-256: " + h.slice(0, 16) + "...";
+    var target = $("crudFilename").value.trim() || "builds/app.html";
+    await LocalStore.write(target, html);
+    logLine("Saved (" + LocalStore.mode + "): " + target + " [" + sourceTag + "]");
+    if (hostTokEl.value.trim()) {
+      try {
+        var r = await fetch(getBaseUrl() + "/api/files/" + encodeURIComponent(target).replace(/%2F/g, "/"), {
+          method: "PUT",
+          headers: authHeaders({ "Content-Type": "text/html; charset=utf-8" }),
+          body: html
+        });
+        if (r.ok) logLine("Synced to Host CRUD: " + target);
+      } catch (e) {
+        logLine("Host CRUD sync skipped: " + e.message);
+      }
+    }
+    await refreshCrudLists();
+  }
+
+  async function streamGeneration(promptText, systemText) {
+    currentAbort = new AbortController();
+    var resp = await fetch(getBaseUrl() + "/api/ai/stream", {
+      method: "POST",
+      headers: authHeaders({ "Content-Type": "application/json" }),
+      signal: currentAbort.signal,
+      body: JSON.stringify({
+        prompt: promptText,
+        system: systemText,
+        ctx: parseInt($("ctxSize").value, 10) || 8192,
+        predict: parseInt($("maxPredict").value, 10) || 3072,
+        mode: $("buildMode").value,
+        views: parseInt($("povViews").value, 10) || 1
+      })
+    });
+    if (!resp.ok) {
+      throw new Error("HTTP " + resp.status + ": " + (await resp.text()));
+    }
+    var reader = resp.body.getReader();
+    var decoder = new TextDecoder();
+    var buf = "";
+    var acc = "";
+    var currentEvent = "message";
+
+    function processBlock(block) {
+      var lines = block.split("\n");
+      for (var i = 0; i < lines.length; i++) {
+        var line = lines[i];
+        if (line.indexOf("event:") === 0) {
+          currentEvent = line.slice(6).trim();
+        } else if (line.indexOf("data:") === 0) {
+          var dataObj = JSON.parse(line.slice(5).trim());
+          if (currentEvent === "meta") {
+            logLine("Stream backend=" + dataObj.backend + (dataObj.model ? " model=" + dataObj.model : ""));
+          } else if (currentEvent === "status") {
+            logLine(dataObj.message);
+          } else if (currentEvent === "token") {
+            acc += dataObj.text;
+            $("rawSource").value = acc;
+          } else if (currentEvent === "error") {
+            throw new Error(dataObj.message);
+          } else if (currentEvent === "done") {
+            if (dataObj.text && !acc) acc = dataObj.text;
+            logLine("Generation finished in " + dataObj.elapsed_ms + " ms (ledger " + (dataObj.hash || "").slice(0, 12) + ")");
+          }
+        }
+      }
+    }
+
+    while (true) {
+      var chunk = await reader.read();
+      if (chunk.done) break;
+      buf += decoder.decode(chunk.value, { stream: true });
+      var parts = buf.split("\n\n");
+      buf = parts.pop();
+      for (var p = 0; p < parts.length; p++) {
+        if (parts[p].trim()) processBlock(parts[p]);
+      }
+    }
+    if (buf.trim()) processBlock(buf);
+    return acc;
+  }
+
+  async function runAutonomousBuild() {
+    var spec = $("promptInput").value.trim();
+    if (!spec) { alert("Enter a build specification first."); return; }
+    if (!hostTokEl.value.trim()) { alert("Paste X-AI-Token from ai_host.py startup output."); return; }
+
+    $("buildBtn").disabled = true;
+    $("abortBtn").disabled = false;
+    $("telemetryLog").textContent = "";
+    logLine("Starting autonomous single-file HTML5 build...");
+
+    var sysPrompt =
+      "Output ONLY one complete, valid, offline HTML5 single-file document starting with <!DOCTYPE html> and ending with </html>. " +
+      "Inline all CSS and vanilla JS (<script>, NOT type=module). Use zero external URLs/CDNs. " +
+      "Ensure mobile WebKit compatibility: viewport-fit=cover, 100dvh, font-size >= 16px on inputs.";
+
+    var fullPrompt = spec;
+    if ($("includeUrlCtx").checked && $("urlBody").value.trim()) {
+      fullPrompt += "\n\nREFERENCE URL CONTENT:\n" + $("urlBody").value.slice(0, 4000);
+    }
+
+    var maxRepairs = parseInt($("repairMax").value, 10) || 0;
+    try {
+      var raw = await streamGeneration(fullPrompt, sysPrompt);
+      var html = extractHtml5(raw);
+
+      for (var attempt = 0; attempt <= maxRepairs; attempt++) {
+        var staticErrs = staticValidateHtml5(html);
+        var runtimeErrs = staticErrs.length === 0 ? await runSandboxProbe(html) : [];
+        var allErrs = staticErrs.concat(runtimeErrs);
+
+        if (allErrs.length === 0) {
+          logLine("Validation PASSED (attempt " + (attempt + 1) + ").");
+          await commitArtifact(html, "verified", true);
+          break;
+        }
+        logLine("Validation found " + allErrs.length + " issue(s): " + allErrs.join(" | "));
+        if (attempt === maxRepairs) {
+          logLine("Max repair iterations reached; committing latest candidate.");
+          await commitArtifact(html, "unverified", true);
+          break;
+        }
+        logLine("Triggering autonomous repair iteration " + (attempt + 1) + "/" + maxRepairs + "...");
+        var repairPrompt =
+          "Repair this HTML5 single-file document so it passes all checks and ends cleanly with </html>.\n\n" +
+          "ERRORS:\n- " + allErrs.join("\n- ") + "\n\nORIGINAL TASK:\n" + spec + "\n\nBROKEN HTML:\n" + html.slice(0, 10000);
+        raw = await streamGeneration(repairPrompt, sysPrompt);
+        html = extractHtml5(raw);
+      }
+    } catch (err) {
+      logLine("ERROR: " + err.message);
+    } finally {
+      $("buildBtn").disabled = false;
+      $("abortBtn").disabled = true;
+      currentAbort = null;
+    }
+  }
+
+  async function checkHostHealth() {
+    var pill = $("healthPill");
+    try {
+      var r = await fetch(getBaseUrl() + "/health");
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      var d = await r.json();
+      pill.textContent = "Host OK (" + d.model + ")";
+      pill.className = "pill ok";
+    } catch (e) {
+      pill.textContent = "Host Offline";
+      pill.className = "pill err";
+    }
+  }
+
+  async function refreshCrudLists() {
+    var localList = $("localFileList");
+    localList.innerHTML = "";
+    var lFiles = await LocalStore.list();
+    lFiles.forEach(function (p) {
+      var div = document.createElement("div");
+      div.className = "file-item";
+      div.textContent = p;
+      var btn = document.createElement("button");
+      btn.textContent = "Load";
+      btn.onclick = async function () {
+        $("crudFilename").value = p;
+        var txt = await LocalStore.read(p);
+        await applyRawAndPreview(txt);
+      };
+      div.appendChild(btn);
+      localList.appendChild(div);
+    });
+
+    var hostList = $("hostFileList");
+    hostList.innerHTML = "";
+    if (!hostTokEl.value.trim()) return;
+    try {
+      var r = await fetch(getBaseUrl() + "/api/files", { headers: authHeaders() });
+      if (!r.ok) return;
+      var d = await r.json();
+      (d.files || []).forEach(function (item) {
+        var div = document.createElement("div");
+        div.className = "file-item";
+        div.textContent = item.path + " (" + item.size + " B)";
+        var btn = document.createElement("button");
+        btn.textContent = "Open";
+        btn.onclick = async function () {
+          $("crudFilename").value = item.path;
+          var fr = await fetch(getBaseUrl() + "/api/files/" + encodeURIComponent(item.path).replace(/%2F/g, "/"), { headers: authHeaders() });
+          if (fr.ok) await applyRawAndPreview(await fr.text());
+        };
+        div.appendChild(btn);
+        hostList.appendChild(div);
+      });
+    } catch (e) {}
+  }
+
+  async function applyRawAndPreview(html) {
+    activeHtml = html;
+    $("rawSource").value = html;
+    var h = await computeSha256(html);
+    $("artifactHash").textContent = "SHA-256: " + h.slice(0, 16) + "...";
+    var errs = await runSandboxProbe(html);
+    $("previewFrame").srcdoc = html;
+    logLine("Preview loaded. Runtime errors: " + (errs.length ? errs.join("; ") : "none"));
+  }
+
+  function updateSoapTemplate() {
+    var ver = $("soapVersion").value;
+    var op = $("soapTemplate").value;
+    var ns = ver === "1.2" ? "http://www.w3.org/2003/05/soap-envelope" : "http://schemas.xmlsoap.org/soap/envelope/";
+    var bodyMap = {
+      GetStatus: "<tns:GetStatus/>",
+      CrudFile: "<tns:CrudFile><tns:action>list</tns:action><tns:path>.</tns:path></tns:CrudFile>",
+      FetchUrl: "<tns:FetchUrl><tns:url>https://example.org/</tns:url></tns:FetchUrl>",
+      GenerateSingleFile: "<tns:GenerateSingleFile><tns:prompt>Minimal single-file HTML5 clock</tns:prompt><tns:saveAs>builds/soap_clock.html</tns:saveAs></tns:GenerateSingleFile>"
+    };
+    $("soapReqXml").value =
+      '<?xml version="1.0" encoding="UTF-8"?>\n' +
+      '<soap:Envelope xmlns:soap="' + ns + '" xmlns:tns="urn:local:ai:builder:v1">\n' +
+      '  <soap:Body>\n    ' + bodyMap[op] + '\n  </soap:Body>\n</soap:Envelope>';
+  }
+
+  function bytesToB64Url(bytes) {
+    var bin = "";
+    for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+
+  function b64UrlToBytes(b64u) {
+    var b64 = b64u.replace(/-/g, "+").replace(/_/g, "/");
+    var rawBin = atob(b64);
+    return Uint8Array.from(rawBin, function (c) { return c.charCodeAt(0); });
+  }
+
+  $("exportBlobBtn").onclick = function () {
+    var name = ($("crudFilename").value.split("/").pop() || "artifact.html");
+    var blob = new Blob([activeHtml], { type: "text/html;charset=utf-8" });
+    if (window.BlobDownloader && typeof window.BlobDownloader.saveBase64 === "function") {
+      var fr = new FileReader();
+      fr.onload = function () { window.BlobDownloader.saveBase64(fr.result, name, "text/html"); };
+      fr.readAsDataURL(blob);
+      return;
+    }
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+  };
+
+  $("exportDataBtn").onclick = function () {
+    var name = ($("crudFilename").value.split("/").pop() || "artifact.html");
+    var dataUri = "data:text/html;charset=utf-8," + encodeURIComponent(activeHtml);
+    var a = document.createElement("a");
+    a.href = dataUri;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  };
+
+  $("shareUrlBtn").onclick = async function () {
+    var rawBytes = new TextEncoder().encode(activeHtml);
+    var encoded = "";
+    if (typeof CompressionStream !== "undefined") {
+      var cs = new CompressionStream("gzip");
+      var w = cs.writable.getWriter();
+      w.write(rawBytes);
+      w.close();
+      var buf = await new Response(cs.readable).arrayBuffer();
+      encoded = "gz." + bytesToB64Url(new Uint8Array(buf));
+    } else {
+      encoded = "b64." + bytesToB64Url(rawBytes);
+    }
+    window.location.hash = "artifact=" + encoded;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(window.location.href);
+      logLine("Copied shareable #artifact URL (" + encoded.length + " chars) to clipboard.");
+    }
+  };
+
+  async function restoreFromUrlState() {
+    var qs = new URLSearchParams(window.location.search);
+    var reqTab = qs.get("tab");
+    if (reqTab && $("tab-" + reqTab)) switchTab(reqTab);
+    var reqFile = qs.get("file");
+    if (reqFile) $("crudFilename").value = reqFile;
+
+    if (window.location.hash.indexOf("#artifact=") === 0) {
+      var payload = window.location.hash.slice("#artifact=".length);
+      try {
+        var dot = payload.indexOf(".");
+        var kind = payload.slice(0, dot);
+        var bytes = b64UrlToBytes(payload.slice(dot + 1));
+        if (kind === "gz" && typeof DecompressionStream !== "undefined") {
+          var ds = new DecompressionStream("gzip");
+          var w = ds.writable.getWriter();
+          w.write(bytes);
+          w.close();
+          var text = await new Response(ds.readable).text();
+          await applyRawAndPreview(text);
+          return true;
+        } else if (kind === "b64") {
+          await applyRawAndPreview(new TextDecoder().decode(bytes));
+          return true;
+        }
+      } catch (e) {
+        logLine("Could not decode #artifact hash: " + e.message);
+      }
+    }
+    return false;
+  }
+
+  document.querySelectorAll(".tab").forEach(function (btn) {
+    btn.onclick = function () { switchTab(btn.getAttribute("data-tab")); };
+  });
+
+  $("connectBtn").onclick = function () {
+    localStorage.setItem("ai_builder_token", hostTokEl.value.trim());
+    checkHostHealth();
+    refreshCrudLists();
+  };
+  $("buildBtn").onclick = runAutonomousBuild;
+  $("abortBtn").onclick = function () { if (currentAbort) currentAbort.abort(); };
+  $("applySourceBtn").onclick = function () { applyRawAndPreview($("rawSource").value); };
+  $("copySourceBtn").onclick = function () {
+    if (navigator.clipboard) navigator.clipboard.writeText($("rawSource").value);
+  };
+
+  $("crudLoadBtn").onclick = async function () {
+    var p = $("crudFilename").value.trim();
+    var r = await fetch(getBaseUrl() + "/api/files/" + encodeURIComponent(p).replace(/%2F/g, "/"), { headers: authHeaders() });
+    if (r.ok) await applyRawAndPreview(await r.text());
+    else logLine("CRUD Read failed: HTTP " + r.status);
+  };
+  $("crudCreateBtn").onclick = async function () {
+    var p = $("crudFilename").value.trim();
+    var r = await fetch(getBaseUrl() + "/api/files/" + encodeURIComponent(p).replace(/%2F/g, "/"), {
+      method: "POST",
+      headers: authHeaders({ "Content-Type": "text/html; charset=utf-8" }),
+      body: $("rawSource").value || activeHtml
+    });
+    logLine("CRUD Create (" + r.status + "): " + (await r.text()));
+    refreshCrudLists();
+  };
+  $("crudSaveBtn").onclick = function () { commitArtifact($("rawSource").value || activeHtml, "manual-save", true); };
+  $("crudDeleteBtn").onclick = async function () {
+    var p = $("crudFilename").value.trim();
+    await LocalStore.del(p);
+    var r = await fetch(getBaseUrl() + "/api/files/" + encodeURIComponent(p).replace(/%2F/g, "/"), {
+      method: "DELETE",
+      headers: authHeaders()
+    });
+    logLine("CRUD Delete (" + r.status + "): " + (await r.text()));
+    refreshCrudLists();
+  };
+  $("refreshCrudBtn").onclick = refreshCrudLists;
+  $("dbSummaryBtn").onclick = async function () {
+    var r = await fetch(getBaseUrl() + "/api/db/summary", { headers: authHeaders() });
+    logLine("DB Summary: " + (await r.text()));
+  };
+
+  $("soapVersion").onchange = updateSoapTemplate;
+  $("soapTemplate").onchange = updateSoapTemplate;
+  $("soapSendBtn").onclick = async function () {
+    var ver = $("soapVersion").value;
+    var op = $("soapTemplate").value;
+    var ct = ver === "1.2"
+      ? 'application/soap+xml; charset=utf-8; action="urn:local:ai:builder:v1/' + op + '"'
+      : "text/xml; charset=utf-8";
+    var hdrs = authHeaders({ "Content-Type": ct });
+    if (ver === "1.1") hdrs["SOAPAction"] = '"urn:local:ai:builder:v1/' + op + '"';
+    var r = await fetch(getBaseUrl() + "/soap", { method: "POST", headers: hdrs, body: $("soapReqXml").value });
+    $("soapRespXml").value = await r.text();
+  };
+  $("soapWsdlBtn").onclick = async function () {
+    var r = await fetch(getBaseUrl() + "/soap?wsdl");
+    $("soapRespXml").value = await r.text();
+  };
+
+  $("fetchUrlBtn").onclick = async function () {
+    var u = $("fetchUrlInput").value.trim();
+    var r = await fetch(getBaseUrl() + "/api/url/fetch", {
+      method: "POST",
+      headers: authHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ url: u })
+    });
+    var d = await r.json();
+    if (!r.ok) {
+      $("urlMeta").textContent = "Blocked/Error: " + (d.error || r.status);
+      $("urlBody").value = "";
+      return;
+    }
+    $("urlMeta").textContent = "HTTP " + d.status + " | SHA-256: " + d.sha256.slice(0, 16) + "... | " + d.final_url;
+    $("urlBody").value = d.body;
+  };
+
+  (async function boot() {
+    var mode = await LocalStore.init();
+    $("storagePill").textContent = "Storage: " + mode;
+    $("storagePill").className = "pill ok";
+    updateSoapTemplate();
+    checkHostHealth();
+    refreshCrudLists();
+    var restored = await restoreFromUrlState();
+    if (!restored) await applyRawAndPreview(activeHtml);
+  })();
+})();
+</script>
+</body>
+</html>
+
